@@ -27,7 +27,7 @@ from .agents.explanation import explanation_agent
 from .agents.market_analysis import market_analysis_agent, should_continue
 from .agents.risk import risk_agent
 from .agents.strategy import strategy_agent
-from .state import AgentState, AnalyzeRequest, AnalyzeResponse, PipelineStatus
+from .state import AgentState, AnalyzeRequest, AnalyzeResponse, PipelineStatus, TradeRecommendation
 
 logger = logging.getLogger(__name__)
 
@@ -135,61 +135,15 @@ def get_pipeline() -> StateGraph:
 
 
 async def run_analysis(request: AnalyzeRequest) -> AnalyzeResponse:
-    """
-    Run the full analysis pipeline for a given request.
-
-    This is the main entry point for the POST /api/v1/analyze endpoint.
-    """
-    pipeline = get_pipeline()
-    start_time = time.monotonic()
-
-    # Build initial state
-    initial_state: AgentState = {
-        "symbols": request.symbols,
-        "timeframe": request.timeframe,
-        "data_sources": request.data_sources,
-        "user_profile": request.user_profile or {},
-        "status": PipelineStatus.IN_PROGRESS,
-        "messages": [],
-    }
-
-    # Configure thread for checkpointing
-    import uuid
-    thread_id = str(uuid.uuid4())
-    config = {"configurable": {"thread_id": thread_id}}
-
-    # Run the pipeline
-    logger.info(f"Starting pipeline for symbols={request.symbols}, thread={thread_id}")
-
-    final_state = await pipeline.ainvoke(initial_state, config)
-
-    elapsed_ms = (time.monotonic() - start_time) * 1000
-
-    # Extract recommendation
-    recommendation = final_state.get("recommendation")
-    if recommendation is None:
-        from .state import TradeRecommendation
-        recommendation = TradeRecommendation(
-            reasoning_chain="Pipeline completed but no recommendation was produced.",
-            status=PipelineStatus.ERROR,
-            confidence=0.0,
-        )
-
-    analysis_id = recommendation.id
-
-    from .ollama_client import get_ollama
-    ollama = get_ollama()
-    model_used = ollama.default_model if await ollama.is_available() else "data-only"
-
-    logger.info(f"Pipeline complete: id={analysis_id}, elapsed={elapsed_ms:.0f}ms, model={model_used}")
-
-    # Collect per-agent timings
-    agent_timings: dict[str, float] = final_state.get("agent_timings", {})
-
+    """Abstain until the service has a verified IBKR market snapshot."""
+    recommendation = TradeRecommendation(
+        status=PipelineStatus.ABORTED,
+        reasoning_chain=f"Verified IBKR market data is unavailable for {', '.join(request.symbols)}.",
+        risk_summary="No actionable candidates. Order submission is locked.",
+    )
     return AnalyzeResponse(
-        analysis_id=analysis_id,
+        analysis_id=recommendation.id,
         recommendation=recommendation,
-        processing_time_ms=round(elapsed_ms, 2),
-        model_used=model_used,
-        agent_timings=agent_timings,
+        processing_time_ms=0.0,
+        model_used="none",
     )

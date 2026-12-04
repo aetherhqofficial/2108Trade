@@ -1,3 +1,5 @@
+export const FOREX_PAIRS = ["EUR/JPY", "USD/JPY"] as const;
+
 // 2108Trade shared package — types, utilities, and constants
 
 export const APP_NAME = "2108Trade";
@@ -207,3 +209,5 @@ export function getBrokerByName(name: string): SupportedBroker | undefined {
 
 // ── Broker Integration Framework ──
 export * from "./broker";
+
+export type { BrokerCategory as BrokerAdapterCategory } from "./broker/types";

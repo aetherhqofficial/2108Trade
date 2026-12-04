@@ -12,13 +12,13 @@
 
 import { getWorker, QueueNames, shutdownQueues } from "@/lib/queue";
 import type { QueueName } from "@/lib/queue";
+import { UnrecoverableError, type Job } from "bullmq";
 
 // ── Stub Processors ────────────────────────────────────────────────────────
 
-const processors: Record<QueueName, (job: unknown) => Promise<void>> = {
-  [QueueNames.TRADES]: async (job) => {
-    console.log(`[worker] Trade execution job received: ${job.id}`);
-    // TODO: Implement trade execution via broker integration
+const processors: Record<QueueName, (job: Job) => Promise<void>> = {
+  [QueueNames.TRADES]: async () => {
+    throw new UnrecoverableError("Order execution is locked");
   },
 
   [QueueNames.NOTIFICATIONS]: async (job) => {
@@ -31,9 +31,8 @@ const processors: Record<QueueName, (job: unknown) => Promise<void>> = {
     // TODO: Implement AI analysis pipeline dispatch
   },
 
-  [QueueNames.DATA_SYNC]: async (job) => {
-    console.log(`[worker] Data sync job received: ${job.id}`);
-    // TODO: Implement broker data synchronization
+  [QueueNames.DATA_SYNC]: async () => {
+    throw new UnrecoverableError("IBKR account synchronization is unavailable");
   },
 };
 

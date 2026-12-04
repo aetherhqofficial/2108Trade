@@ -4,10 +4,11 @@ FROM oven/bun:1 AS builder
 WORKDIR /app
 
 # Copy root workspace configuration
-COPY package.json bunfig.toml turbo.json ./
+COPY package.json bun.lock bunfig.toml turbo.json ./
 
 # Copy workspace package.json files for dependency resolution
 COPY apps/landing/package.json ./apps/landing/
+COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 
 # Install all dependencies (monorepo)

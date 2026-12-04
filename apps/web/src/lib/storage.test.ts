@@ -18,7 +18,9 @@ vi.mock("minio", () => {
     putObject: vi.fn().mockResolvedValue({ etag: "mock-etag" }),
     presignedGetObject: vi
       .fn()
-      .mockResolvedValue("https://localhost:9000/bucket/key?signature=mock"),
+      .mockImplementation(async (bucket: string, key: string) =>
+        `https://localhost:9000/${bucket}/${key}?signature=mock`,
+      ),
     removeObject: vi.fn().mockResolvedValue(undefined),
     listObjects: vi.fn().mockReturnValue({
       on: vi.fn((event: string, cb: Function) => {
@@ -32,7 +34,7 @@ vi.mock("minio", () => {
     }),
   };
   return {
-    Client: vi.fn().mockImplementation(() => mockClient),
+    Client: vi.fn(function () { return { ...mockClient }; }),
   };
 });
 

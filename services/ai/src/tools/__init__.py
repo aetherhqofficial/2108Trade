@@ -6,10 +6,8 @@ for real data computation alongside LLM-synthesized analysis.
 """
 
 from .indicators import calculate_macd, calculate_rsi, calculate_sma
-from .market_data import get_current_price
 
 __all__ = [
-    "get_current_price",
     "calculate_sma",
     "calculate_rsi",
     "calculate_macd",

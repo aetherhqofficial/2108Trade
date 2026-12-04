@@ -91,6 +91,12 @@ async def run_evaluation(
             else:
                 result["actual_action"] = "none"
 
+            if result["actual_action"] != result["expect_action"]:
+                result["error"] = f"Unexpected action: {result['actual_action']}"
+            expected_status = tc.get("expect_status")
+            if expected_status is not None and result["status"] != expected_status:
+                result["error"] = f"Unexpected pipeline status: {result['status']}"
+
             # Store for aggregate metrics
             all_recommendations.append({"confidence": rec.confidence})
             explanations.append(rec.reasoning_chain)

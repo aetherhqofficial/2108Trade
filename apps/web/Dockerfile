@@ -4,10 +4,11 @@ FROM oven/bun:1 AS builder
 WORKDIR /app
 
 # Copy root workspace configuration
-COPY package.json bunfig.toml turbo.json ./
+COPY package.json bun.lock bunfig.toml turbo.json ./
 
 # Copy workspace package.json files for dependency resolution
 COPY apps/web/package.json ./apps/web/
+COPY apps/landing/package.json ./apps/landing/
 COPY packages/shared/package.json ./packages/shared/
 
 # Install all dependencies (monorepo)
@@ -19,7 +20,8 @@ COPY packages/shared ./packages/shared
 
 # Build the web app (standalone output)
 WORKDIR /app/apps/web
-RUN bun run build
+# Next.js loads route modules during the build. Runtime supplies its own auth secret.
+RUN mkdir -p public && NEXTAUTH_SECRET="$(bun -e 'console.log(crypto.randomUUID() + crypto.randomUUID())')" bun run build
 
 # Stage 2: Production runtime
 FROM oven/bun:1-slim AS runner

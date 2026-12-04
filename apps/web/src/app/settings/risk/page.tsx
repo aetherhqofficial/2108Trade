@@ -39,6 +39,10 @@ export default function RiskSettingsPage() {
       .then((data) => {
         if (!data.user) router.push("/login");
         else fetchLimits();
+      })
+      .catch(() => {
+        setMessage("Could not load your session.");
+        setLoading(false);
       });
   }, [router]);
 
@@ -50,7 +54,12 @@ export default function RiskSettingsPage() {
       const res = await fetch("/api/risk", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(limits),
+        body: JSON.stringify({
+          maxRiskPerTradePct: limits.maxRiskPerTradePct,
+          maxDailyLossPct: limits.maxDailyLossPct,
+          maxDrawdownPct: limits.maxDrawdownPct,
+          maxExposurePct: limits.maxExposurePct,
+        }),
       });
       if (res.ok) {
         setMessage("Settings saved.");
@@ -73,26 +82,14 @@ export default function RiskSettingsPage() {
         setLimits((prev) =>
           prev ? { ...prev, emergencyStop: true, tradingPaused: true } : prev,
         );
-        setMessage("⚠️ Emergency stop activated. All trading has been paused.");
+        setMessage("⚠️ Workspace pause recorded. Manage existing orders in IBKR.");
+      } else {
+        setMessage("⚠️ Could not record the workspace pause.");
       }
     } catch {
       setMessage("Error activating emergency stop.");
     } finally {
       setActivatingStop(false);
-    }
-  };
-
-  const handleResume = async () => {
-    try {
-      const res = await fetch("/api/risk/resume", { method: "POST" });
-      if (res.ok) {
-        setLimits((prev) =>
-          prev ? { ...prev, emergencyStop: false, tradingPaused: false } : prev,
-        );
-        setMessage("Trading has been resumed.");
-      }
-    } catch {
-      setMessage("Error resuming trading.");
     }
   };
 
@@ -120,7 +117,7 @@ export default function RiskSettingsPage() {
       <div className="mb-8">
         <h1 className="text-2xl font-bold tracking-tight">Risk Settings</h1>
         <p className="mt-1 text-sm text-gray-400">
-          Configure your comfort zone. The AI will never exceed these limits.
+          Save planning limits. Order submission is locked.
         </p>
       </div>
 
@@ -131,18 +128,12 @@ export default function RiskSettingsPage() {
             <span className="text-2xl">⛔</span>
             <div>
               <p className="text-sm font-semibold text-red-400">
-                Trading is Paused
+                Workspace pause recorded
               </p>
               <p className="text-xs text-red-400/70">
-                Emergency stop is active. No new trades will be placed.
+                Manage any existing orders directly in IBKR.
               </p>
             </div>
-            <button
-              onClick={handleResume}
-              className="ml-auto rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/10 transition-colors"
-            >
-              Resume Trading
-            </button>
           </div>
         </div>
       )}
@@ -267,8 +258,7 @@ export default function RiskSettingsPage() {
                 Emergency Stop
               </label>
               <p className="text-xs text-gray-500 mt-1">
-                Immediately cancel all open orders and prevent any new trades. Use this
-                if markets are behaving unexpectedly.
+                Record a pause in this workspace. Manage broker orders directly in IBKR.
               </p>
             </div>
             <button
@@ -276,7 +266,7 @@ export default function RiskSettingsPage() {
               disabled={limits.tradingPaused || activatingStop}
               className="shrink-0 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-500 transition-colors disabled:opacity-40"
             >
-              {activatingStop ? "Stopping..." : "Stop All Trading"}
+              {activatingStop ? "Stopping..." : "Record Pause"}
             </button>
           </div>
         </div>

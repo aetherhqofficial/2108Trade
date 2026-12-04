@@ -19,7 +19,7 @@ import type {
   TradeHistoryParams,
   Trade,
   BrokerCapabilities,
-  BrokerCategory,
+  BrokerAdapterCategory,
   BrokerTimeframe,
 } from "@2108trade/shared";
 import { BrokerError, mapExchangeError } from "@2108trade/shared";
@@ -40,7 +40,7 @@ const TIMEFRAME_MAP: Record<BrokerTimeframe, string> = {
 export abstract class BaseCCXTAdapter implements BrokerAdapter {
   abstract readonly id: string;
   abstract readonly name: string;
-  abstract readonly category: BrokerCategory;
+  abstract readonly category: BrokerAdapterCategory;
 
   protected exchange: any = null;
   protected authenticated = false;

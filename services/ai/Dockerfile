@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir --upgrade pip hatchling
 
 # Copy only dependency manifests for caching
 COPY pyproject.toml .
+COPY src/ ./src/
 
 # Install dependencies into a virtualenv
 RUN python -m venv /opt/venv && \

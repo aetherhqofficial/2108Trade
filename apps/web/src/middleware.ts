@@ -5,7 +5,6 @@ import {
   getRateLimitConfig,
   getClientIP,
 } from "@/lib/rate-limit";
-import { validateCSRFToken, CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/csrf";
 
 /**
  * Security headers applied to all responses.
@@ -45,6 +44,8 @@ const PUBLIC_AUTH_ENDPOINTS = [
   "/api/auth/mfa/challenge",
   "/api/auth/mfa/verify-challenge",
 ];
+
+/**
  * Log request details with method, path, status, duration, and client IP.
  */
 function logRequest(
@@ -65,102 +66,41 @@ function logRequest(
   );
 }
 
-/**
- * Protected API routes middleware.
- * - Applies rate limiting to all /api/* routes
- * - Applies security headers to all responses
- * - CSRF validation on state-changing requests (POST/PUT/DELETE)
- * - Ensures only authenticated users can access /api/* routes
- *   except for auth endpoints and internal endpoints.
- * - Logs request method, path, status, duration, and client IP.
- */
-export async function middleware(request: NextRequest) {
-  const { pathname, searchParams } = request.nextUrl;
-  const method = request.method;
 export function middleware(request: NextRequest) {
   const start = Date.now();
-  const { pathname } = request.nextUrl;
-
-  // ── Rate Limiting (all API routes) ──────────────────────────────────
-  const { config, namespace } = getRateLimitConfig(pathname);
+  const { pathname, origin } = request.nextUrl;
+  const { method } = request;
   const clientIP = getClientIP(request);
+  const { config, namespace } = getRateLimitConfig(pathname);
   const { allowed, retryAfter } = checkRateLimit(clientIP, namespace, config);
+  const isPublicAuth = PUBLIC_AUTH_ENDPOINTS.some(
+    (endpoint) => pathname === endpoint || pathname.startsWith(`${endpoint}/`),
+  );
+  const isMutation = ["POST", "PUT", "DELETE", "PATCH"].includes(method);
+  const hasSession =
+    request.cookies.has("authjs.session-token") ||
+    request.cookies.has("__Secure-authjs.session-token");
   let response: NextResponse;
 
   if (!allowed) {
-    response = NextResponse.json(
-      { error: "Too many requests. Please try again later." },
-      { status: 429 },
-    );
+    response = NextResponse.json({ error: "Too many requests" }, { status: 429 });
     response.headers.set("Retry-After", String(retryAfter));
-    return applySecurityHeaders(response);
-  }
-
-  // ── CSRF Protection (state-changing requests) ───────────────────────
-  // Skip CSRF for public auth endpoints and GET/HEAD/OPTIONS
-  const isPublicAuth = PUBLIC_AUTH_ENDPOINTS.some((ep) =>
-    pathname.startsWith(ep),
-  );
-  const isStateChanging = ["POST", "PUT", "DELETE", "PATCH"].includes(method);
-
-  if (isStateChanging && !isPublicAuth) {
-    const cookieToken = request.cookies.get(CSRF_COOKIE_NAME)?.value;
-    const headerToken = request.headers.get(CSRF_HEADER_NAME);
-    if (!validateCSRFToken(cookieToken, headerToken)) {
-      return applySecurityHeaders(
-        NextResponse.json(
-          { error: "Invalid CSRF token" },
-          { status: 403 },
-        ),
-      );
-    }
-  }
-
-  // ── Public Auth Endpoints ───────────────────────────────────────────
-  if (isPublicAuth) {
-    return applySecurityHeaders(NextResponse.next());
-  }
+  } else if (pathname.startsWith("/api/internal/")) {
+    response = NextResponse.json({ error: "Internal analysis pipeline is disabled" }, { status: 503 });
+  } else if (!isPublicAuth && !hasSession) {
+    response = NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   } else if (
-    // ── Public Auth Endpoints ─────────────────────────────────────────
-    pathname.startsWith("/api/auth/register") ||
-    pathname.startsWith("/api/auth/login") ||
-    pathname.startsWith("/api/auth/forgot-password") ||
-    pathname.startsWith("/api/auth/reset-password") ||
-    pathname.startsWith("/api/auth/session") ||
-    pathname.startsWith("/api/auth/callback") ||
-    pathname.startsWith("/api/auth/csrf") ||
-    pathname.startsWith("/api/auth/providers")
+    isMutation &&
+    pathname !== "/api/auth/callback" &&
+    !pathname.startsWith("/api/auth/callback/") &&
+    request.headers.get("origin") !== origin
   ) {
-    response = NextResponse.next();
-  } else if (
-    // ── Internal Service Endpoints ────────────────────────────────────
-    pathname.startsWith("/api/internal/")
-  ) {
-    response = NextResponse.next();
+    response = NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
   } else {
-    // ── Protected Routes ──────────────────────────────────────────────
-    const sessionCookie =
-      request.cookies.get("authjs.session-token") ??
-      request.cookies.get("__Secure-authjs.session-token");
-
-    if (!sessionCookie) {
-      response = NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 },
-      );
-    } else {
-      response = NextResponse.next();
-    }
+    response = NextResponse.next();
   }
 
-  logRequest(
-    request.method,
-    pathname,
-    response.status,
-    Date.now() - start,
-    clientIP,
-  );
-
+  logRequest(method, pathname, response.status, Date.now() - start, clientIP);
   return applySecurityHeaders(response);
 }
 

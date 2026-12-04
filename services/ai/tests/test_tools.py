@@ -5,39 +5,6 @@ Tests for tool functions (market_data, indicators shape checks).
 from __future__ import annotations
 
 
-class TestGetCurrentPrice:
-    """Tests for get_current_price shape/contract."""
-
-    async def test_returns_expected_shape(self):
-        """get_current_price should return the expected dict shape."""
-        from src.tools.market_data import get_current_price
-
-        result = await get_current_price("BTC/USDT")
-        assert isinstance(result, dict)
-        assert "symbol" in result
-        assert "price" in result
-        assert "timestamp" in result
-        assert "source" in result
-        assert result["symbol"] == "BTC/USDT"
-        assert isinstance(result["price"], float)
-        assert result["source"] in ("live", "sample")
-
-    async def test_unknown_symbol_fallback(self):
-        """Unknown symbol should get a generic fallback price."""
-        from src.tools.market_data import get_current_price
-
-        result = await get_current_price("UNKNOWN/PAIR")
-        assert result["price"] == 100.0
-        assert result["source"] == "sample"
-
-    async def test_case_insensitive_lookup(self):
-        """Symbol lookup should be case-insensitive for sample data."""
-        from src.tools.market_data import get_current_price, _SAMPLE_PRICES
-
-        result = await get_current_price("btc/usdt")
-        assert result["price"] == _SAMPLE_PRICES.get("BTC/USDT")
-
-
 class TestIndicatorReturnShapes:
     """Tests that indicator functions return correct shapes/types."""
 

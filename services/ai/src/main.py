@@ -92,16 +92,8 @@ async def health():
     model_names = [m.name for m in models]
     model_loaded = ollama.default_model if ollama_available else None
 
-    # Determine status
-    if ollama_available and model_loaded in model_names:
-        status = "healthy"
-    elif ollama_available:
-        status = "degraded"
-    else:
-        status = "degraded"  # Can still operate in data-only mode
-
     return HealthResponse(
-        status=status,
+        status="degraded",
         version="0.1.0",
         ollama_available=ollama_available,
         ollama_models=model_names,

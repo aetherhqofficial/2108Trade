@@ -25,13 +25,13 @@ export async function initTelemetry(): Promise<void> {
     const { getNodeAutoInstrumentations } = await import(
       "@opentelemetry/auto-instrumentations-node"
     );
-    const { Resource } = await import("@opentelemetry/resources");
+    const { resourceFromAttributes } = await import("@opentelemetry/resources");
     const {
       SemanticResourceAttributes,
     } = await import("@opentelemetry/semantic-conventions");
 
     const sdk = new NodeSDK({
-      resource: new Resource({
+      resource: resourceFromAttributes({
         [SemanticResourceAttributes.SERVICE_NAME]: serviceName,
         [SemanticResourceAttributes.SERVICE_VERSION]:
           process.env.npm_package_version || "0.1.0",

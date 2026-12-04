@@ -114,7 +114,7 @@ class TradeRecommendation(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     """Request to run the full AI pipeline."""
-    symbols: list[str] = Field(..., min_length=1, description="Ticker symbols to analyze")
+    symbols: list[Literal["EUR/JPY", "USD/JPY"]] = Field(..., min_length=1, max_length=2)
     timeframe: str = Field("1d", description="Analysis timeframe (e.g., '1d', '1w', '1m')")
     data_sources: list[str] = Field(default_factory=lambda: ["market_data"], description="Data sources to use")
     user_profile: Optional[dict[str, Any]] = Field(None, description="Optional user risk/profile overrides")

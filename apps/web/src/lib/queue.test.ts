@@ -12,8 +12,8 @@ vi.mock("bullmq", () => {
     close: vi.fn().mockResolvedValue(undefined),
   };
   return {
-    Queue: vi.fn().mockImplementation(() => mockQueue),
-    Worker: vi.fn().mockImplementation(() => mockWorker),
+    Queue: vi.fn(function () { return { ...mockQueue }; }),
+    Worker: vi.fn(function () { return { ...mockWorker }; }),
   };
 });
 

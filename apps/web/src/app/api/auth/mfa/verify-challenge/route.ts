@@ -7,7 +7,7 @@ import { eq, and } from "drizzle-orm";
 import {
   getChallenge,
   deleteChallenge,
-} from "@/app/api/auth/mfa/challenge/route";
+} from "@/lib/mfa-challenge";
 
 /**
  * POST /api/auth/mfa/verify-challenge

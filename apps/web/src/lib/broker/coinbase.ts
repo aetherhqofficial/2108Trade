@@ -2,12 +2,12 @@
 
 import ccxt from "ccxt";
 import { BaseCCXTAdapter } from "./base";
-import type { BrokerCapabilities, BrokerCategory } from "@2108trade/shared";
+import type { BrokerCapabilities, BrokerAdapterCategory } from "@2108trade/shared";
 
 export class CoinbaseAdapter extends BaseCCXTAdapter {
   readonly id = "coinbase";
   readonly name = "Coinbase";
-  readonly category: BrokerCategory = "crypto";
+  readonly category: BrokerAdapterCategory = "crypto";
 
   protected getExchangeClass(): any {
     return ccxt.coinbase;

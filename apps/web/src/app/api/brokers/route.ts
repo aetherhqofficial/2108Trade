@@ -3,18 +3,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { brokerConnections } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-import {
-  encryptApiCredentials,
-  decryptApiCredentials,
-  maskCredential,
-} from "@/lib/encryption";
-import {
-  auditEncryptSuccess,
-  auditEncryptFailure,
-  auditDecryptSuccess,
-  auditDecryptFailure,
-  auditBrokerAccess,
-} from "@/lib/audit";
+import { auditBrokerAccess, auditLog } from "@/lib/audit";
 
 export async function GET() {
   const session = await auth();
@@ -38,72 +27,22 @@ export async function GET() {
     auditBrokerAccess(conn.brokerName, conn.id, session.user.id);
   }
 
-  return NextResponse.json({ brokers: connections });
+  return NextResponse.json({
+    brokers: connections.map((connection) => ({ ...connection, status: "unverified" })),
+    gatewayStatus: "unavailable",
+  });
 }
 
-export async function POST(request: Request) {
+export async function POST() {
   const session = await auth();
-
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  try {
-    const { brokerName, apiKey, apiSecret } = await request.json();
-
-    if (!brokerName || !apiKey || !apiSecret) {
-      return NextResponse.json(
-        { error: "brokerName, apiKey, and apiSecret are required" },
-        { status: 400 },
-      );
-    }
-
-    // Encrypt credentials with AES-256-GCM
-    const credentials = JSON.stringify({ apiKey, apiSecret });
-    let encrypted: string;
-    try {
-      encrypted = encryptApiCredentials(credentials);
-    } catch (encryptError) {
-      const errMsg =
-        encryptError instanceof Error ? encryptError.message : "Unknown error";
-      auditEncryptFailure(brokerName, session.user.id, errMsg);
-      return NextResponse.json(
-        { error: "Encryption error. Check that ENCRYPTION_KEY is configured." },
-        { status: 500 },
-      );
-    }
-
-    // Parse wrapper to extract IV, tag, and version for separate columns
-    const wrapper = JSON.parse(encrypted);
-
-    const [connection] = await db
-      .insert(brokerConnections)
-      .values({
-        userId: session.user.id,
-        brokerName,
-        encryptedApiCredentials: encrypted,
-        encryptionIv: wrapper.i,
-        encryptionTag: wrapper.t,
-        keyVersion: wrapper.v ?? 1,
-        status: "pending",
-      })
-      .returning({
-        id: brokerConnections.id,
-        brokerName: brokerConnections.brokerName,
-        status: brokerConnections.status,
-        createdAt: brokerConnections.createdAt,
-      });
-
-    auditEncryptSuccess(brokerName, session.user.id);
-
-    return NextResponse.json({ broker: connection }, { status: 201 });
-  } catch (error) {
-    console.error("Broker connection error:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
+  return NextResponse.json(
+    { error: "IBKR paper gateway is unavailable. Broker setup is locked." },
+    { status: 503 },
+  );
 }
 
 export async function DELETE(request: Request) {
@@ -148,7 +87,14 @@ export async function DELETE(request: Request) {
 
     // Log deletion for audit trail
     if (broker) {
-      auditDecryptSuccess(broker.brokerName, session.user.id);
+      auditLog({
+        timestamp: new Date().toISOString(),
+        operation: "broker.connection.delete",
+        brokerName: broker.brokerName,
+        brokerId,
+        userId: session.user.id,
+        outcome: "success",
+      });
     }
 
     return NextResponse.json({ message: "Broker connection removed" });

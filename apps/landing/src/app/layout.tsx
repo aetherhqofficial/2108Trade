@@ -2,17 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "2108Trade — Your AI Investment Team, Working 24/7",
-  description:
-    "2108Trade analyzes markets, explains every decision, and helps you invest with confidence — not confusion. AI-powered trading platform with full transparency. $8/month.",
-  openGraph: {
-    title: "2108Trade — Your AI Investment Team",
-    description:
-      "AI-powered investment platform that analyzes markets, explains every trade, and helps you invest with confidence. Start your 7-day trial — only $8/month.",
-    url: "https://2108trade.com",
-    siteName: "2108Trade",
-    type: "website",
-  },
+  title: "2108Trade — Private Forex Desk",
+  description: "A private EUR/JPY and USD/JPY workspace for Interactive Brokers.",
 };
 
 export default function RootLayout({

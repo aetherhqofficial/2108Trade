@@ -22,6 +22,7 @@ RUN wget -q http://prdownloads.sourceforge.net/ta-lib/ta-lib-0.4.0-src.tar.gz -O
 RUN pip install --no-cache-dir --upgrade pip hatchling
 
 COPY pyproject.toml .
+COPY src/ ./src/
 
 # Install Python deps into a virtualenv
 RUN python -m venv /opt/venv && \
