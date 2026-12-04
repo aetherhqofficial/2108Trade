@@ -8,6 +8,7 @@ import { useState, useEffect } from "react";
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/" },
   { label: "Brokers", href: "/brokers" },
+  { label: "Replay", href: "/replay" },
   { label: "Portfolio", href: "#" },
   { label: "Trades", href: "#" },
   { label: "Settings", href: "/settings/risk" },
@@ -33,7 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh bg-gray-950">
       {/* Top bar */}
       <header className="border-b border-amber-500/10 bg-gray-950/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-6 py-4 md:flex-row md:items-center">
           <Link href="/" className="flex items-center gap-3">
             <span className="flex size-8 items-center justify-center rounded-lg bg-amber-500 text-xs font-bold text-gray-950">
               21
@@ -42,7 +43,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               2108<span className="text-amber-400">Trade</span>
             </span>
           </Link>
-          <nav className="flex items-center gap-5 text-sm text-gray-400">
+          <nav aria-label="Workspace" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-400">
             {NAV_ITEMS.map((item) => {
               const isActive = pathname === item.href;
               const isDisabled = item.href === "#";
@@ -51,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 return (
                   <span
                     key={item.label}
-                    className="transition-colors hover:text-white cursor-pointer"
+                    className="hidden text-gray-500 md:inline"
                   >
                     {item.label}
                   </span>
@@ -62,6 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.label}
                   href={item.href}
+                  aria-current={isActive ? "page" : undefined}
                   className={`transition-colors hover:text-white ${
                     isActive ? "text-white font-medium" : ""
                   }`}

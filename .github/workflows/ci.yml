@@ -74,6 +74,19 @@ jobs:
       - name: Run tests
         run: bun run test
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install quant test dependencies
+        run: python -m pip install './services/quant[dev]'
+
+      - name: Run offline FX gateway tests
+        working-directory: services/quant
+        env:
+          IBKR_PAPER_QUOTES_ENABLED: "false"
+        run: python -m pytest -q
+
   # ── Docker Build Validation ──────────────────────────────────────────
   docker-build:
     name: Docker Build

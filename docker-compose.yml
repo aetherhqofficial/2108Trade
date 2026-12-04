@@ -57,6 +57,10 @@ services:
       - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
       - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3001}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-}
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-}
+      - QUANT_SERVICE_URL=http://quant:8002
+      - QUANT_QUOTES_TOKEN=${QUANT_QUOTES_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -194,10 +198,15 @@ services:
       context: ./services/quant
       dockerfile: Dockerfile
     ports:
-      - "${QUANT_SERVICE_PORT:-8002}:8002"
+      - "127.0.0.1:${QUANT_SERVICE_PORT:-8002}:8002"
     restart: unless-stopped
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-info}
+      - IBKR_PAPER_QUOTES_ENABLED=${IBKR_PAPER_QUOTES_ENABLED:-false}
+      - IBKR_PAPER_GATEWAY_HOST=${IBKR_PAPER_GATEWAY_HOST:-}
+      - IBKR_PAPER_ACCOUNT=${IBKR_PAPER_ACCOUNT:-}
+      - IBKR_PAPER_CLIENT_ID=${IBKR_PAPER_CLIENT_ID:-21}
+      - QUANT_QUOTES_TOKEN=${QUANT_QUOTES_TOKEN:-}
     networks:
       - 2108trade
 

@@ -38,6 +38,58 @@ docker compose --profile full up -d
 | `LOG_LEVEL` | `info` | Logging level (debug, info, warn, error) |
 | `NODE_ENV` | `production` | Node environment |
 
+## IBKR paper quote validation
+
+The quote feed is disabled by default. It uses the read-only IB Gateway paper
+session and streams bid and ask for EUR/JPY and USD/JPY. The signed-in web
+dashboard refreshes the latest snapshot about every two seconds. A quote is
+eligible for display only after IBKR confirms real-time data mode and both
+sides have been received within five seconds. That window measures receipt
+time in the quant service. It does not measure upstream market latency. Keep
+the quant and web hosts synchronized.
+
+For an authorized paper test, set the gateway to paper mode, enable **Read-Only
+API**, and allow socket access only from the quant host. On the application side,
+set `IBKR_PAPER_QUOTES_ENABLED=true`, `IBKR_PAPER_GATEWAY_HOST`, and
+`IBKR_PAPER_ACCOUNT` for a dedicated IB Gateway paper socket on port 4002.
+Use a unique positive `IBKR_PAPER_CLIENT_ID` and a shared server-side
+`QUANT_QUOTES_TOKEN` of at least 32 ASCII letters or digits. The code expects
+a DU-format identifier and requires the gateway to return exactly that one
+managed account. Keep the gateway socket and the quant HTTP API on a private
+network.
+
+During an open FX session, run `python -m src.data.check_ibkr_quotes` from
+`services/quant` in an otherwise idle environment with the paper variables
+exported. If the service is already running, use a distinct client ID for
+the check. The command waits up to 30 seconds and prints a JSON result.
+Exit code 0 means both contracts produced eligible quotes in the same
+snapshot. Code 1 means the gateway did not pass the check, and code 2 means
+configuration prevented a connection attempt.
+
+Next, confirm both pairs show bids and asks on the dashboard. Disconnect the
+gateway and confirm prices clear. Reconnect and confirm both quotes return
+after fresh bid and ask updates arrive. Repeat with an entitlement failure or
+simulated delayed mode and confirm the UI never displays those quotes. The
+data adapter has no order, balance, or position API calls.
+
+The dashboard also offers a CSV export for each pair. It uses an authenticated
+snapshot of IBKR five-minute MIDPOINT bars from the same paper session.
+The export covers up to the 24 hours ending at the latest completed
+five-minute boundary, in UTC, with columns
+`time,open,high,low,close`. It excludes incomplete candles, retains gaps,
+and omits volume. The screen reports unavailable if the gateway supplies
+no completed bars. Backtesting, AI decisions, and order submission remain
+locked.
+
+Open **Forex replay** from the dashboard and select a five-minute candle
+CSV. The export filename supplies the pair for a 2108Trade CSV. For
+other files, select the pair before importing. Replay advances one
+completed candle at a time. The chart uses only candles already revealed.
+Amber markers show time gaps, which are compressed on the horizontal axis.
+Files are read in the browser and are discarded when the replay page closes.
+
+[IBKR Gateway API setup](https://ibkrcampus.com/campus/trading-lessons/installing-configuring-tws-for-the-api/) · [IBKR data modes](https://interactivebrokers.github.io/tws-api/market_data_type.html)
+
 ## TLS Configuration
 
 ### Option 1: Let's Encrypt (Recommended)

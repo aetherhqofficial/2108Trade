@@ -7,15 +7,21 @@ signal generation, and backtesting engine.
 
 from __future__ import annotations
 
+import asyncio
+import hmac
 import logging
-from contextlib import asynccontextmanager
+import os
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .strategies.trend.dual_ma_cross import DualMACrossover
+from .data.ibkr_history import BAR_SECONDS, MAX_BARS, HistoricalBar
+from .data.ibkr_quotes import ForexPair, PaperGateway, QuoteFeed
 from .data.provider import Signal
 
 # ── Logging ─────────────────────────────────────────────────────────────
@@ -44,6 +50,7 @@ _init_strategies()
 # ── In-memory signal store ───────────────────────────────────────────────
 
 _signal_store: list[Signal] = []
+_quotes = QuoteFeed()
 
 
 # ── Lifespan ────────────────────────────────────────────────────────────
@@ -53,9 +60,20 @@ async def lifespan(app: FastAPI):
     """Startup and shutdown events."""
     logger.info("2108Trade Quant Service starting up...")
     logger.info(f"{len(_strategies)} strategies registered")
-    logger.info("Quant Service ready.")
-    yield
-    logger.info("Quant Service shut down.")
+    try:
+        paper = PaperGateway.from_environment()
+    except ValueError:
+        logger.error("IBKR paper quote configuration rejected")
+        paper = None
+    task = asyncio.create_task(_quotes.run(paper)) if paper else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        logger.info("Quant Service shut down.")
 
 
 # ── App ─────────────────────────────────────────────────────────────────
@@ -128,19 +146,20 @@ class SignalResponse(BaseModel):
 
 
 class DataFetchRequest(BaseModel):
-    symbol: Literal["EUR/JPY", "USD/JPY"]
-    timeframe: str = "1d"
-    limit: int = 500
+    symbol: ForexPair
+    timeframe: Literal["5m"] = "5m"
+    limit: int = Field(default=MAX_BARS, ge=1, le=MAX_BARS)
 
 
 class DataFetchResponse(BaseModel):
-    symbol: str
-    timeframe: str
-    candles: int
-    quality_score: float
-    issues: list[str]
-    latest_close: Optional[float] = None
-    latest_timestamp: Optional[str] = None
+    symbol: ForexPair
+    timeframe: Literal["5m"]
+    source: Literal["IBKR"]
+    environment: Literal["paper"]
+    basis: Literal["MIDPOINT"]
+    window_end: datetime
+    gaps_between_returned_bars: int
+    candles: list[HistoricalBar]
 
 
 # ── Health ──────────────────────────────────────────────────────────────
@@ -148,11 +167,12 @@ class DataFetchResponse(BaseModel):
 @app.get("/api/quant/health", response_model=HealthResponse)
 async def health():
     """Service health check."""
+    streaming = all(q["status"] == "live" for q in _quotes.snapshot()["quotes"])
     return HealthResponse(
-        status="degraded",
+        status="healthy" if streaming else "degraded",
         version="0.1.0",
         strategies_registered=len(_strategies),
-        data_source="IBKR unavailable",
+        data_source="IBKR paper quote stream" if streaming else "IBKR unavailable",
     )
 
 
@@ -213,9 +233,54 @@ async def get_signals(
 
 # ── Data ────────────────────────────────────────────────────────────────
 
-@app.post("/api/quant/data/fetch", response_model=DataFetchResponse)
-async def fetch_data(request: DataFetchRequest):
-    raise HTTPException(status_code=503, detail="Verified IBKR historical data is unavailable.")
+async def require_market_data_token(authorization: str = Header(default="")) -> None:
+    token = os.getenv("QUANT_QUOTES_TOKEN", "")
+    if len(token) < 32 or not hmac.compare_digest(
+        authorization.encode(), f"Bearer {token}".encode(),
+    ):
+        raise HTTPException(status_code=401, detail="Market data service authentication required")
+
+
+@app.get("/api/quant/data/quotes", dependencies=[Depends(require_market_data_token)])
+async def current_quotes(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return _quotes.snapshot()
+
+
+@app.post(
+    "/api/quant/data/fetch",
+    response_model=DataFetchResponse,
+    dependencies=[Depends(require_market_data_token)],
+)
+async def fetch_data(request: DataFetchRequest, response: Response):
+    session = _quotes.session
+    if session is None or session.closed.is_set():
+        raise HTTPException(status_code=503, detail="IBKR paper history is unavailable")
+
+    try:
+        async with asyncio.timeout(10):
+            end, bars = await session.historical_bars(request.symbol)
+    except OSError as error:
+        raise HTTPException(status_code=503, detail="IBKR paper history is unavailable") from error
+
+    if not bars or session.closed.is_set() or session is not _quotes.session:
+        raise HTTPException(status_code=503, detail="No completed bars from the current paper session")
+    bars = bars[-request.limit:]
+    gaps = sum(
+        (right.time - left.time).total_seconds() > BAR_SECONDS
+        for left, right in zip(bars, bars[1:])
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return DataFetchResponse(
+        symbol=request.symbol,
+        timeframe=request.timeframe,
+        source="IBKR",
+        environment="paper",
+        basis="MIDPOINT",
+        window_end=datetime.fromtimestamp(end, timezone.utc),
+        gaps_between_returned_bars=gaps,
+        candles=bars,
+    )
 
 
 # ── Root ────────────────────────────────────────────────────────────────
@@ -232,5 +297,6 @@ async def root():
             "backtest": "/api/quant/backtest",
             "signals": "/api/quant/signals",
             "data_fetch": "/api/quant/data/fetch",
+            "quotes": "/api/quant/data/quotes",
         },
     }
